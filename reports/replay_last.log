@@ -1,0 +1,36 @@
+241,215 messages (10,000 warm-up + 231,215 scored, 120.0 s of recording) at speed x1
+service detector set: full
+  t=   0.6s  under_attack=True
+  t=   5.1s  under_attack=False
+  t=  10.1s  under_attack=True
+  t=  15.2s  under_attack=True
+  t=  20.4s  under_attack=True
+  t=  25.2s  under_attack=False
+  t=  30.6s  under_attack=False
+  t=  35.7s  under_attack=True
+  t=  40.6s  under_attack=True
+  t=  45.5s  under_attack=True
+  t=  50.7s  under_attack=False
+  t=  55.7s  under_attack=True
+  t=  60.8s  under_attack=True
+  t=  65.7s  under_attack=True
+  t=  70.3s  under_attack=False
+  t=  73.7s  under_attack=True
+  t=  77.9s  under_attack=True
+  t=  83.1s  under_attack=False
+  t=  87.8s  under_attack=True
+  t=  93.1s  under_attack=True
+  t=  99.5s  under_attack=True
+  t= 105.6s  under_attack=True
+  t= 111.3s  under_attack=True
+  t= 116.2s  under_attack=False
+
+--- alerts vs ground truth (attack, rpm) ---
+detector  episodes  caught  lat_median_ms  lat_p95_ms  lat_max_ms  false_alerts  clean_s
+     dos        19       0            NaN         NaN         NaN             0    35.21
+   fuzzy        19      19           0.00        0.00        0.00             0    35.21
+    gear        19      19           0.98        2.84        4.16             0    35.21
+     rpm        19      19           0.00        0.00        0.00             0    35.21
+     any        19      19           0.00        0.00        0.00             0    35.21
+
+service processing speed: 3,849 msgs/s (the bus runs at about 2,000 msgs/s)

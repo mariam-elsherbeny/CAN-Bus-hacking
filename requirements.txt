@@ -13,4 +13,7 @@ xgboost>=2.0
 fastapi>=0.110
 uvicorn[standard]>=0.29
 requests>=2.31
-# streamlit>=1.33   # dashboard stage
+
+# dashboard
+streamlit>=1.33   
+

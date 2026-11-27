@@ -21,6 +21,8 @@ Endpoints
   GET  /history?bins=60       per-second counts (messages, injected, flagged, alert)
   POST /reset?detector=full|agnostic
   GET  /health
+
+Env: DETECTOR=full|agnostic, PREDICT_THREADS=<n> (optional), CAN_FEAT, CAN_MODELS
 """
 from __future__ import annotations
 
@@ -42,6 +44,9 @@ from features import StreamingFeatureExtractor
 FEAT = Path(os.environ.get("CAN_FEAT", "data/features"))
 MODELS = Path(os.environ.get("CAN_MODELS", "models"))
 HOLD = 1.0                       # s; alert runs closer than this are one alert
+# optional speed experiment: PREDICT_THREADS=1 makes LightGBM predict single-threaded,
+# which is often faster for the small batches used here
+PREDICT_KW = {"num_threads": int(os.environ["PREDICT_THREADS"])} if "PREDICT_THREADS" in os.environ else {}
 MAX_BINS, MAX_EVENTS = 900, 500
 
 
@@ -137,7 +142,7 @@ class Engine:
 
         new_events, flagged_counts, on_ts = [], {}, {}
         for det in self.dets.values():
-            flags = det.booster.predict(X[:, det.idx]) >= det.thr
+            flags = det.booster.predict(X[:, det.idx], **PREDICT_KW) >= det.thr
             flagged_counts[det.attack] = int(flags.sum())
             on_list = []
             dq = det.flagged
