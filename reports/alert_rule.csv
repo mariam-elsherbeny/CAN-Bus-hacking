@@ -1,0 +1,9 @@
+attack,detector,rule,caught,latency_median_ms,latency_p95_ms,latency_max_ms,false_alerts,clean_s,false_alerts_per_hour,no_rule_false_alerts,no_rule_false_per_hour
+DoS,payload-agnostic,"K=1, T=100 ms",1.0,0.0,0.0,0.0,0.0,149.65602207183838,0.0,0,0.0
+DoS,full,"K=1, T=100 ms",1.0,0.0,0.0,0.0,0.0,149.65602207183838,0.0,0,0.0
+Fuzzy,payload-agnostic,"K=1, T=100 ms",1.0,0.0,0.0,3.004789352416992,0.0,136.68167662620544,0.0,0,0.0
+Fuzzy,full,"K=1, T=100 ms",1.0,0.0,0.0,0.0,0.0,136.68167662620544,0.0,0,0.0
+Gear,payload-agnostic,"K=1, T=100 ms",1.0,0.0,1.2135028839111328,3.7870407104492188,0.0,126.8611626625061,0.0,0,0.0
+Gear,full,"K=1, T=100 ms",1.0,0.0,0.0,0.0,0.0,126.8611626625061,0.0,0,0.0
+RPM,payload-agnostic,"K=2, T=5 ms",1.0,1.4175176620483398,5.5356860160827654,7.185935974121094,0.0,125.769362449646,0.0,0,0.0
+RPM,full,"K=1, T=100 ms",1.0,0.0,0.0,0.0,0.0,125.769362449646,0.0,0,0.0

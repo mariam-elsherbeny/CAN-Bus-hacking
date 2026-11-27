@@ -1,0 +1,17 @@
+attack,bucket,regular msgs,FP payload-agnostic,FP full,share of FP payload-agnostic,share of FP full,flag rate agnostic
+DoS,"1 in episode, same ID",0,0,0,0.0,0.0,0.0
+DoS,"2 in episode, other ID",60621,0,0,0.0,0.0,0.0
+DoS,3 within 1 s after episode,60552,0,0,0.0,0.0,0.0
+DoS,4 elsewhere,222693,0,0,0.0,0.0,0.0
+Fuzzy,"1 in episode, same ID",0,0,0,0.0,0.0,0.0
+Fuzzy,"2 in episode, other ID",101127,136,9,0.986,1.0,0.0013
+Fuzzy,3 within 1 s after episode,82194,2,0,0.014,0.0,0.0
+Fuzzy,4 elsewhere,192982,0,0,0.0,0.0,0.0
+Gear,"1 in episode, same ID",10028,3350,0,0.987,0.0,0.3341
+Gear,"2 in episode, other ID",175921,0,0,0.0,0.0,0.0
+Gear,3 within 1 s after episode,80245,43,0,0.013,0.0,0.0005
+Gear,4 elsewhere,181008,0,0,0.0,0.0,0.0
+RPM,"1 in episode, same ID",11348,3074,0,0.984,0.0,0.2709
+RPM,"2 in episode, other ID",193785,0,2,0.0,0.667,0.0
+RPM,3 within 1 s after episode,80919,46,0,0.015,0.0,0.0006
+RPM,4 elsewhere,177466,3,1,0.001,0.333,0.0

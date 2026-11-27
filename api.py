@@ -1,0 +1,254 @@
+"""CAN bus attack detector - prediction service (FastAPI).
+
+    uvicorn api:app --port 8000
+    DETECTOR=agnostic uvicorn api:app --port 8000      # payload-agnostic models
+
+Needs (all produced by earlier stages):
+  models/detectors.json              written by 04_1_alert_rule.py
+  models/lgbm_*.txt                  written by 03_train_baseline.py / 03_1_payload_agnostic.py
+  data/features/baseline_id_stats.parquet, feature_cols.json   written by 02
+  features.py                        the streaming feature extractor
+
+How it works: every message goes through the streaming feature extractor, then through
+one LightGBM detector per attack type, then through the alert rule (K flagged messages
+within T ms = alert, alerts closer than 1 s are merged). Messages must arrive in
+timestamp order; call POST /reset before a new recording.
+
+Endpoints
+  POST /messages?detail=0|1   body {"messages": [{"ts","id","dlc","data","label"?}, ...]}
+  GET  /status                under-attack flag, per-detector state, throughput
+  GET  /alerts?limit=50       latest alert events
+  GET  /history?bins=60       per-second counts (messages, injected, flagged, alert)
+  POST /reset?detector=full|agnostic
+  GET  /health
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from collections import OrderedDict, deque
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import lightgbm as lgb
+import numpy as np
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from features import StreamingFeatureExtractor
+
+FEAT = Path(os.environ.get("CAN_FEAT", "data/features"))
+MODELS = Path(os.environ.get("CAN_MODELS", "models"))
+HOLD = 1.0                       # s; alert runs closer than this are one alert
+MAX_BINS, MAX_EVENTS = 900, 500
+
+
+class Msg(BaseModel):
+    ts: float
+    id: int
+    dlc: int
+    data: list[int] = Field(default_factory=list)
+    label: int | None = None     # ground truth, only used for the dashboard in replay mode
+
+
+class Batch(BaseModel):
+    messages: list[Msg]
+
+
+class Detector:
+    """One LightGBM model + its alert rule state."""
+
+    def __init__(self, attack: str, cfg: dict, feature_cols: list[str]):
+        self.attack = attack
+        self.booster = lgb.Booster(model_file=str(MODELS / Path(cfg["model"]).name))
+        self.idx = np.array([feature_cols.index(c) for c in cfg["features"]])
+        self.thr = float(cfg["threshold"])
+        self.k = int(cfg["k"])
+        self.window = float(cfg["t_ms"]) / 1000.0
+        self.reset()
+
+    def reset(self):
+        self.flagged: deque = deque()
+        self.last_on: float | None = None
+        self.open_event: dict | None = None
+        self.n_flagged = 0
+        self.n_alerts = 0
+
+
+class Engine:
+    def __init__(self, detector: str):
+        path = MODELS / "detectors.json"
+        if not path.exists():
+            raise RuntimeError(f"{path} not found - run 04_1_alert_rule.py first")
+        cfg = json.load(open(path))
+        key = {"agnostic": "payload-agnostic"}.get(detector, detector)     # name used in detectors.json
+        self.detector = "agnostic" if key == "payload-agnostic" else key
+        self.extractor = StreamingFeatureExtractor.from_files(FEAT)
+        fc = self.extractor.feature_cols
+        self.dets = {}
+        for attack, d in cfg.items():
+            if key not in d:
+                raise ValueError(f"detector '{detector}' not in {path} for {attack}")
+            self.dets[attack] = Detector(attack, d[key], fc)
+        self.reset()
+
+    def reset(self):
+        self.extractor.reset()
+        for d in self.dets.values():
+            d.reset()
+        self.msgs = 0
+        self.busy = 0.0
+        self.last_ts: float | None = None
+        self.next_event_id = 1
+        self.events: deque = deque(maxlen=MAX_EVENTS)
+        self.bins: OrderedDict = OrderedDict()
+
+    def _bin(self, t: float) -> dict:
+        key = int(t)
+        b = self.bins.get(key)
+        if b is None:
+            b = self.bins[key] = {"t": key, "msgs": 0, "injected": 0,
+                                  "flagged": {a: 0 for a in self.dets},
+                                  "alert": {a: False for a in self.dets}}
+            while len(self.bins) > MAX_BINS:
+                self.bins.popitem(last=False)
+        return b
+
+    def process(self, msgs: list[Msg], detail: bool = False) -> dict:
+        n = len(msgs)
+        if n == 0:
+            return {"processed": 0, "flagged": {}, "under_attack": False, "new_alerts": []}
+        ts = [m.ts for m in msgs]
+        if any(b < a for a, b in zip(ts, ts[1:])) or (self.last_ts is not None and ts[0] < self.last_ts):
+            raise ValueError("messages must arrive in timestamp order (POST /reset for a new recording)")
+        t0 = time.perf_counter()
+
+        X = np.empty((n, len(self.extractor.feature_cols)), dtype=np.float32)
+        for i, m in enumerate(msgs):
+            X[i] = self.extractor.update(m.ts, m.id, m.dlc, m.data)
+
+        bins = [self._bin(t) for t in ts]
+        for b, m in zip(bins, msgs):
+            b["msgs"] += 1
+            if m.label:
+                b["injected"] += 1
+
+        new_events, flagged_counts, on_ts = [], {}, {}
+        for det in self.dets.values():
+            flags = det.booster.predict(X[:, det.idx]) >= det.thr
+            flagged_counts[det.attack] = int(flags.sum())
+            on_list = []
+            dq = det.flagged
+            for i in range(n):
+                t = ts[i]
+                if flags[i]:
+                    dq.append(t)
+                    det.n_flagged += 1
+                    bins[i]["flagged"][det.attack] += 1
+                while dq and dq[0] <= t - det.window:
+                    dq.popleft()
+                if len(dq) >= det.k:                       # alert rule: >= K flags within T
+                    bins[i]["alert"][det.attack] = True
+                    if det.last_on is None or t - det.last_on > HOLD:
+                        ev = {"id": self.next_event_id, "detector": det.attack,
+                              "start_ts": t, "end_ts": t}
+                        self.next_event_id += 1
+                        det.n_alerts += 1
+                        det.open_event = ev
+                        self.events.append(ev)
+                        new_events.append(dict(ev))
+                    else:
+                        det.open_event["end_ts"] = t
+                    det.last_on = t
+                    if detail:
+                        on_list.append(t)
+            on_ts[det.attack] = on_list
+
+        self.msgs += n
+        self.last_ts = ts[-1]
+        self.busy += time.perf_counter() - t0
+        out = {"processed": n, "flagged": flagged_counts, "new_alerts": new_events,
+               "under_attack": bool(self.active())}
+        if detail:
+            out["on_ts"] = on_ts
+        return out
+
+    def active(self) -> list[str]:
+        if self.last_ts is None:
+            return []
+        return [a for a, d in self.dets.items()
+                if d.last_on is not None and self.last_ts - d.last_on <= HOLD]
+
+    def status(self) -> dict:
+        act = self.active()
+        return {
+            "detector": self.detector, "messages": self.msgs, "last_ts": self.last_ts,
+            "under_attack": bool(act), "active": act,
+            "alerts_total": sum(d.n_alerts for d in self.dets.values()),
+            "service_msgs_per_s": self.msgs / self.busy if self.busy else None,
+            "per_detector": {a: {"active": a in act, "flagged": d.n_flagged, "alerts": d.n_alerts,
+                                 "k": d.k, "t_ms": d.window * 1000, "threshold": d.thr}
+                             for a, d in self.dets.items()},
+        }
+
+
+engine: Engine | None = None
+lock = threading.Lock()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global engine
+    engine = Engine(os.environ.get("DETECTOR", "full"))
+    yield
+
+
+app = FastAPI(title="CAN bus attack detector", lifespan=lifespan)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "detector": engine.detector}
+
+
+@app.post("/messages")
+def post_messages(batch: Batch, detail: int = 0):
+    with lock:
+        try:
+            return engine.process(batch.messages, bool(detail))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/status")
+def get_status():
+    with lock:
+        return engine.status()
+
+
+@app.get("/alerts")
+def get_alerts(limit: int = 50):
+    with lock:
+        return list(engine.events)[-limit:]
+
+
+@app.get("/history")
+def get_history(bins: int = 60):
+    with lock:
+        return list(engine.bins.values())[-bins:]
+
+
+@app.post("/reset")
+def post_reset(detector: str | None = None):
+    global engine
+    with lock:
+        try:
+            if detector and detector != engine.detector:
+                engine = Engine(detector)
+            else:
+                engine.reset()
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return {"ok": True, "detector": engine.detector}
