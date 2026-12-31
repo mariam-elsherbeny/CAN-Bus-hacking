@@ -37,6 +37,7 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -300,6 +301,12 @@ def stop_replay():
 def replay_status():
     return dict(REPLAY_STATE)
 
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    """Send visitors to the interactive API documentation."""
+    return RedirectResponse(url="/docs")
 
 
 @app.get("/health")
