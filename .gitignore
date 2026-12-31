@@ -4,24 +4,22 @@ __pycache__/
 *.pyc
 .vscode/
 
-# Ignore data by default
-data/*
+# Raw datasets and large generated features
+data/car-hacking-dataset/
+data/features/*.parquet
+data/processed/*.parquet
 
-# Keep runtime configuration and baseline statistics
-!data/features/
-data/features/*
-!data/features/baseline_id_stats.parquet
+# Keep lightweight runtime configuration
 !data/features/feature_cols.json
 !data/features/baseline_meta.json
 
-# Keep processed replay recordings
-!data/processed/
-!data/processed/*.parquet
+# Keep processed data out of Git until deployment storage is configured
 
-# Keep trained models and detector configuration
+# Trained models and detector configuration
+!models/
 models/*
 !models/*.txt
 !models/detectors.json
 
-# Ignore generated episode reports
+# Generated reports
 reports/episodes_*.csv
