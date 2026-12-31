@@ -4,6 +4,24 @@ __pycache__/
 *.pyc
 .vscode/
 
-data/
-models/
+# Ignore data by default
+data/*
+
+# Keep runtime configuration and baseline statistics
+!data/features/
+data/features/*
+!data/features/baseline_id_stats.parquet
+!data/features/feature_cols.json
+!data/features/baseline_meta.json
+
+# Keep processed replay recordings
+!data/processed/
+!data/processed/*.parquet
+
+# Keep trained models and detector configuration
+models/*
+!models/*.txt
+!models/detectors.json
+
+# Ignore generated episode reports
 reports/episodes_*.csv
