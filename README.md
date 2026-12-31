@@ -14,7 +14,7 @@ A streaming intrusion-detection system for identifying suspicious activity in in
   <img src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white" />
   <img src="https://img.shields.io/badge/LightGBM-Model-00A86B" />
   <img src="https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white" />
-  <img src="https://img.shields.io/badge/HTML-CSS-JS-E34F26?logo=javascript&logoColor=white" />
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black" />
   <img src="https://img.shields.io/badge/Deployment-Railway%20%2B%20GitHub%20Pages-6C5CE7" />
 </p>
 
