@@ -1,13 +1,10 @@
-const $=id=>document.getElementById(id);let source="attack",detector="full",base=localStorage.getItem("canApiUrl")||"https://can-bus-hacking-production.up.railway.app",chart;
-$("apiUrl").value=base;
-function url(){return ($("apiUrl").value||base).trim().replace(/\/$/,"")}
-async function api(path,opts={}){if(!url())throw Error("Enter your FastAPI service URL first.");let r=await fetch(url()+path,{...opts,headers:{"Content-Type":"application/json"}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||("HTTP "+r.status));return d}
+const $=id=>document.getElementById(id);const API_BASE="https://can-bus-hacking-production.up.railway.app";let source="attack",detector="full",chart;
+async function api(path,opts={}){let r=await fetch(API_BASE+path,{...opts,headers:{"Content-Type":"application/json"}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||("HTTP "+r.status));return d}
 function msg(s){$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2300)}
-$("saveUrl").onclick=()=>{base=url();localStorage.setItem("canApiUrl",base);refresh();msg("Service URL saved")};
 document.querySelectorAll("[data-source]").forEach(b=>b.onclick=()=>{source=b.dataset.source;document.querySelectorAll("[data-source]").forEach(x=>x.classList.toggle("active",x===b))});
 document.querySelectorAll("[data-detector]").forEach(b=>b.onclick=()=>{detector=b.dataset.detector;document.querySelectorAll("[data-detector]").forEach(x=>x.classList.toggle("active",x===b))});
 $("speed").oninput=e=>$("speedValue").textContent=Number(e.target.value).toFixed(1)+"×";$("seconds").oninput=e=>$("secondsValue").textContent=e.target.value+" s";
-$("start").onclick=async()=>{try{base=url();localStorage.setItem("canApiUrl",base);await api("/replay/start",{method:"POST",body:JSON.stringify({attack:$("attack").value,source,detector,speed:Number($("speed").value),seconds:Number($("seconds").value)})});msg("Replay started");refresh()}catch(e){msg(e.message)}};
+$("start").onclick=async()=>{try{await api("/replay/start",{method:"POST",body:JSON.stringify({attack:$("attack").value,source,detector,speed:Number($("speed").value),seconds:Number($("seconds").value)})});msg("Replay started");refresh()}catch(e){msg(e.message)}};
 $("stop").onclick=async()=>{try{await api("/replay/stop",{method:"POST"});msg("Stopping replay…")}catch(e){msg(e.message)}};
 $("reset").onclick=async()=>{try{await api("/reset?detector="+detector,{method:"POST"});msg("Detector service reset");refresh()}catch(e){msg(e.message)}};
 function init(){chart=new Chart($("trafficChart"),{type:"line",data:{labels:[],datasets:[{label:"All messages",data:[],borderColor:"#58c7d8",pointRadius:0,tension:.2},{label:"Injected · ground truth",data:[],borderColor:"#8798aa",pointRadius:0,tension:.2},{label:"Flagged messages",data:[],borderColor:"#f06b76",pointRadius:0,tension:.2}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{legend:{labels:{color:"#a7b8cb",boxWidth:10,font:{size:10}}}},scales:{x:{ticks:{color:"#72869e",maxTicksLimit:9},grid:{color:"#1c2b40"}},y:{beginAtZero:true,ticks:{color:"#72869e"},grid:{color:"#1c2b40"}}}}})}
