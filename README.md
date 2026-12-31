@@ -197,13 +197,13 @@ The Gear detector reproduces the offline result. The DoS and Fuzzy detectors sta
 
 ## Live demo
 
-- **Dashboard:** [Open CAN Sentinel](https://mariam-elsherbeny.github.io/CAN-Bus-hacking/)
+- **Dashboard:** [Open CAN Bus Attack Detector](https://mariam-elsherbeny.github.io/CAN-Bus-hacking/)
 - **FastAPI service:** [Open API documentation](https://can-bus-hacking-production.up.railway.app/docs)
 - **API health:** [Check service health](https://can-bus-hacking-production.up.railway.app/health)
 
-The dashboard is a static GitHub Pages site configured to connect automatically to the deployed Railway API. Visitors do not need to copy the API URL or open the API documentation first. The URL field remains editable for troubleshooting.
+The dashboard is a static GitHub Pages site configured to connect automatically to the deployed Railway API. Visitors do not need to copy the API URL or open the API documentation first. The dashboard connects to the deployed API automatically.
 
-The dashboard provides:
+The dashboard is titled **CAN Bus Attack Detector** and uses a matching vehicle-network security emblem as its brand mark and browser tab icon.\n\nThe dashboard provides:
 - **Live status:** connection state and whether any detector is currently alerting.
 - **Traffic overview:** message volume, injected-message ground truth, and flagged-message counts over time.
 - **Attack timeline:** ground truth compared with detector activity.
@@ -297,7 +297,7 @@ python check_dos_bus_load.py
 uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-Then open `dashboard/index.html` in a browser. The dashboard defaults to the deployed Railway API; to use the local API, enter `http://127.0.0.1:8000` in the service URL field and save it. For the deployed demo, open the [GitHub Pages dashboard](https://mariam-elsherbeny.github.io/CAN-Bus-hacking/); it connects to Railway automatically.
+Then open `dashboard/index.html` in a browser. It defaults to the deployed Railway API; to use a local API, update `API_BASE` in `dashboard/app.js` to `http://127.0.0.1:8000`. For the deployed demo, open the [GitHub Pages dashboard](https://mariam-elsherbeny.github.io/CAN-Bus-hacking/); it connects to Railway automatically.
 
 To replay from the command line instead, run `python replay.py --attack gear --max-seconds 60`. Add `--detector agnostic` for the payload-agnostic models or `--source normal` for attack-free traffic.
 
