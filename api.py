@@ -37,6 +37,8 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+import pandas as pd
 from pydantic import BaseModel, Field
 
 from features import StreamingFeatureExtractor
@@ -211,6 +213,93 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="CAN bus attack detector", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
+REPLAY_STOP = threading.Event()
+REPLAY_STATE = {"running": False, "state": "idle", "progress": 0.0, "message": "No replay started"}
+REPLAY_THREAD = None
+
+class ReplayRequest(BaseModel):
+    attack: str = "gear"
+    source: str = "attack"
+    detector: str = "full"
+    speed: float = 1.0
+    seconds: int = 60
+
+def _run_replay(opts):
+    global engine
+    try:
+        proc = Path("data/processed")
+        if opts["source"] == "normal":
+            df = pd.read_parquet(proc / "normal_tail.parquet")
+            cut = json.load(open(FEAT / "baseline_meta.json"))["baseline_cut_timestamp"]
+            df = df[df.timestamp >= cut]
+        else:
+            df = pd.read_parquet(proc / f'{opts["attack"]}_attack.parquet')
+        df = df.sort_values("timestamp", kind="stable").reset_index(drop=True)
+        start = int(len(df) * .85)
+        first = max(0, start - 10000)
+        eval_ts = float(df.timestamp.iloc[start])
+        df = df.iloc[first:]
+        df = df[df.timestamp <= eval_ts + opts["seconds"]].reset_index(drop=True)
+        first_eval = start - first
+        if df.empty or first_eval >= len(df):
+            raise RuntimeError("No messages available in the selected replay window.")
+        with lock:
+            engine = Engine(opts["detector"])
+        ts = df.timestamp.to_numpy()
+        n, i, wall0, rec0 = len(df), 0, None, None
+        while i < n and not REPLAY_STOP.is_set():
+            j = i + 1
+            while j < n and ts[j] < ts[i] + .020:
+                j += 1
+            if i >= first_eval:
+                if wall0 is None:
+                    wall0, rec0 = time.perf_counter(), ts[i]
+                wait = wall0 + (ts[j - 1] - rec0) / opts["speed"] - time.perf_counter()
+                if wait > 0:
+                    REPLAY_STOP.wait(wait)
+            chunk = df.iloc[i:j]
+            batch = [Msg(ts=float(row.timestamp), id=int(row.can_id), dlc=int(row.dlc),
+                         data=[int(row[f"b{k}"]) for k in range(8)], label=int(row.label))
+                     for _, row in chunk.iterrows()]
+            with lock:
+                engine.process(batch)
+            i = j
+            REPLAY_STATE.update(progress=100.0 * i / n,
+                                message=f"Replaying {opts['source']} traffic · {i:,}/{n:,} messages")
+        if REPLAY_STOP.is_set():
+            REPLAY_STATE.update(running=False, state="stopped", message="Replay stopped")
+        else:
+            REPLAY_STATE.update(running=False, state="finished", progress=100.0, message="Replay completed")
+    except Exception as exc:
+        REPLAY_STATE.update(running=False, state="error", message=str(exc))
+    finally:
+        REPLAY_STOP.clear()
+
+@app.post("/replay/start")
+def start_replay(req: ReplayRequest):
+    global REPLAY_THREAD
+    if req.attack not in {"dos", "fuzzy", "gear", "rpm"} or req.source not in {"attack", "normal"}:
+        raise HTTPException(status_code=400, detail="Invalid recording selection")
+    if req.detector not in {"full", "agnostic"} or not .25 <= req.speed <= 5 or not 5 <= req.seconds <= 300:
+        raise HTTPException(status_code=400, detail="Invalid replay settings")
+    if REPLAY_THREAD and REPLAY_THREAD.is_alive():
+        raise HTTPException(status_code=409, detail="A replay is already running")
+    REPLAY_STOP.clear()
+    REPLAY_STATE.update(running=True, state="running", progress=0.0, message="Preparing recording")
+    REPLAY_THREAD = threading.Thread(target=_run_replay, args=(req.dict(),), daemon=True)
+    REPLAY_THREAD.start()
+    return {"ok": True, "state": "running"}
+
+@app.post("/replay/stop")
+def stop_replay():
+    REPLAY_STOP.set()
+    return {"ok": True, "state": "stopping"}
+
+@app.get("/replay/status")
+def replay_status():
+    return dict(REPLAY_STATE)
+
 
 
 @app.get("/health")
