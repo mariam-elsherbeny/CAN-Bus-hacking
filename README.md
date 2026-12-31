@@ -1,10 +1,10 @@
 ﻿# CAN Bus Attack Detector
 
-Real-time detection of cyberattacks on a car's internal network, with a live "under attack" dashboard.
+Real-time detection of cyberattacks on a vehicle's Controller Area Network (CAN) bus, with streaming inference, recorded-traffic replay, and a live web dashboard.
 
 ![Dashboard during an attack](reports/figures/dashboard_attack.png)
 
-> **Status: work in progress.** The full pipeline works end to end: data preparation, features, per-attack LightGBM detectors, an alert rule, a streaming FastAPI service, a log replay client and a live dashboard. Docker, deployment and a stealthier-attack test are next (see [Roadmap](#roadmap)).
+> **Status: deployed demo.** The project includes data preparation, engineered features, per-attack LightGBM detectors, an alert rule, a streaming FastAPI service, recorded-traffic replay, and a browser-based dashboard. The dashboard is hosted on GitHub Pages and the API is hosted on Railway. The deployed demo replays processed recordings on the API host; it is not connected to a physical vehicle or live CAN hardware.
 
 ## Results at a glance
 
@@ -99,7 +99,7 @@ In heavily attacked seconds the bus carried about 1,140 messages/s, against abou
 5. **Evaluate at three levels:** per message (precision, recall, F1), per attack episode (was it caught, and how many milliseconds after its first injected message?) and per alert (see below). Test results are reported on the attack recording only, where attacks and regular messages are interleaved.
 6. **Check the result before trusting it** (ablation, transfer, payload-agnostic variant, false-positive analysis).
 7. **Turn message flags into alerts.** A single flagged message is not an alert. An alert is raised when at least K flagged messages fall within T milliseconds, and alerts less than 1 s apart are merged. K and T are chosen per detector on the validation block.
-8. **Serve it.** A streaming feature extractor (`features.py`) computes the same 34 features one message at a time, so the FastAPI service can score a live stream. A replay client feeds it recorded traffic with its original timing, and a Streamlit dashboard shows the result.
+8. **Serve it.** A streaming feature extractor (`features.py`) computes the same 34 features one message at a time, so the FastAPI service can score a live stream. The FastAPI service accepts streamed message batches and can also run recorded-traffic replay. The HTML/CSS/JavaScript dashboard polls the API for status, history, and alerts.
 
 ## Results
 
@@ -195,15 +195,23 @@ Replaying one minute of the Gear test block through the running service (all fou
 
 The Gear detector reproduces the offline result. The DoS and Fuzzy detectors stay silent on Gear traffic. The RPM detector eventually alerts inside every Gear episode, but only after the burst has built up, which is consistent with the transfer finding above. So "which detector fired" is only a hint, and the dashboard's "under attack" means that *any* detector is alerting. The service processed about 5,000 messages/s on a laptop (feature extraction plus four models).
 
-## Dashboard
+## Live demo
+
+- **Dashboard:** [Open CAN Sentinel](https://mariam-elsherbeny.github.io/CAN-Bus-hacking/)
+- **FastAPI service:** [Open API documentation](https://can-bus-hacking-production.up.railway.app/docs)
+- **API health:** [Check service health](https://can-bus-hacking-production.up.railway.app/health)
+
+The dashboard is a static GitHub Pages site configured to connect automatically to the deployed Railway API. Visitors do not need to copy the API URL or open the API documentation first. The URL field remains editable for troubleshooting.
+
+The dashboard provides:
+- **Live status:** connection state and whether any detector is currently alerting.
+- **Traffic overview:** message volume, injected-message ground truth, and flagged-message counts over time.
+- **Attack timeline:** ground truth compared with detector activity.
+- **Detector status:** per-detector flagged counts, alert counts, and alert-rule settings.
+- **Alert log:** recent consolidated alert events.
+- **Replay controls:** choose an attack recording or normal traffic, detector set, replay speed, and duration; then start, stop, or reset the service.
 
 ![Dashboard timeline](reports/figures/dashboard_timeline.png)
-
-- **Status banner:** green "Normal traffic", red "UNDER ATTACK" with the names of the alerting detectors, or grey "Waiting for traffic".
-- **Rate chart:** messages per second, injected messages per second (ground truth) and messages flagged by a detector.
-- **Timeline:** one row for the ground truth and one per detector, so you can see whether alerts line up with real attacks.
-- **Alert log and detector table:** the latest alerts with start time and duration, and each detector's state and alert rule.
-- **Sidebar:** choose the recording, attack or attack-free traffic, the full or the payload-agnostic detectors, the speed and the length, and start a replay from the page.
 
 ![Demo](reports/figures/demo.gif)
 
@@ -219,14 +227,16 @@ The Gear detector reproduces the offline result. The DoS and Fuzzy detectors sta
 
 - [x] Dataset parsing, cleaning and data-quality checks
 - [x] Exploratory analysis and plots
-- [x] Feature engineering (`02_feature_engineering.py`)
-- [x] Time-block split and LightGBM baseline with per-attack evaluation (`03_train_baseline.py`)
-- [x] Checks on the scores: ablation, transfer, payload-agnostic variant, false-positive analysis
-- [x] Alert rule on top of message flags
-- [x] Streaming feature extractor, tested against the batch features
-- [x] FastAPI prediction service, log replay client and live dashboard
+- [x] Feature engineering and time-block evaluation
+- [x] Full and payload-agnostic LightGBM detectors
+- [x] Alert rules and streaming feature equivalence
+- [x] FastAPI prediction and replay service
+- [x] HTML/CSS/JavaScript dashboard
+- [x] GitHub Pages frontend deployment
+- [x] Railway API deployment
+- [ ] API-key authentication and safer public access
 - [ ] Stealthier-attack test (thinned injection, features recomputed)
-- [ ] Docker setup and deployment
+- [ ] Docker setup
 - [ ] Optional: small LSTM, only if it adds something on the harder (payload-agnostic, low-rate) setting
 
 ## Repository structure
@@ -244,10 +254,9 @@ requirements.txt                dependencies
 04_1_alert_rule.py              alert rule (K flags within T ms), writes models/detectors.json
 lgbm_sanity_check.py            ablation, first-message check, cross-attack transfer
 check_dos_bus_load.py           DoS traffic check (added vs displaced messages)
-api.py                          FastAPI prediction service
-replay.py                       replays a recording against the service and scores the alerts
-dashboard/                       static HTML/CSS/JS dashboard
 api.py                          FastAPI inference and replay service
+replay.py                       command-line replay client and alert scoring
+dashboard/                       static HTML/CSS/JS dashboard
 
 data/car-hacking-dataset/       original dataset files (not committed)
 data/processed/                 cleaned files (not committed)
@@ -282,16 +291,25 @@ python 04_streaming_equivalence.py
 python check_dos_bus_load.py
 ```
 
-**2. Start the service and the dashboard** (two terminals, project folder, environment active):
+**2. Run locally** (project folder, virtual environment active):
 
 ```bash
-python -m uvicorn api:app --port 8000
-open dashboard/index.html locally (API URL must be reachable)
+uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-Open the GitHub Pages dashboard (or `dashboard/index.html` locally), enter the API service URL, and press **Start replay**. To replay from the command line instead: `python replay.py --attack gear --max-seconds 60`. Add `--detector agnostic` for the payload-agnostic models or `--source normal` for attack-free traffic. Keep the replay speed at 3 or below, because the service processes about 5,000 messages/s on a typical laptop.
+Then open `dashboard/index.html` in a browser. The dashboard defaults to the deployed Railway API; to use the local API, enter `http://127.0.0.1:8000` in the service URL field and save it. For the deployed demo, open the [GitHub Pages dashboard](https://mariam-elsherbeny.github.io/CAN-Bus-hacking/); it connects to Railway automatically.
 
-The deployment workflow can enable Pages on first use when a repository secret named `PAGES_TOKEN` contains a fine-grained personal access token with Pages write permission (or a classic token with the `repo` scope). Alternatively, enable Pages in the repository settings with GitHub Actions as the build and deployment source; no extra token is needed once Pages is enabled.
+To replay from the command line instead, run `python replay.py --attack gear --max-seconds 60`. Add `--detector agnostic` for the payload-agnostic models or `--source normal` for attack-free traffic.
+
+### Deployment notes
+
+- The dashboard is deployed from the `dashboard/` directory to GitHub Pages using `.github/workflows/deploy-dashboard.yml`.
+- The API is deployed from the repository root to Railway using `requirements-api.txt` and `uvicorn api:app --host 0.0.0.0 --port $PORT`.
+- Railway needs the system package `libgomp1` for LightGBM. Set `RAILPACK_DEPLOY_APT_PACKAGES=libgomp1` in the service variables.
+- The API currently has no authentication. Its replay and reset endpoints are publicly reachable; add authentication before treating the service as production-secure.
+- The deployed replay endpoints require the processed Parquet recordings and feature metadata to be present on the API host.
+
+Python 3.10 or newer is recommended.
 
 Python 3.10 or newer is recommended.
 
