@@ -291,6 +291,8 @@ open dashboard/index.html locally (API URL must be reachable)
 
 Open the GitHub Pages dashboard (or `dashboard/index.html` locally), enter the API service URL, and press **Start replay**. To replay from the command line instead: `python replay.py --attack gear --max-seconds 60`. Add `--detector agnostic` for the payload-agnostic models or `--source normal` for attack-free traffic. Keep the replay speed at 3 or below, because the service processes about 5,000 messages/s on a typical laptop.
 
+The deployment workflow can enable Pages on first use when a repository secret named `PAGES_TOKEN` contains a fine-grained personal access token with Pages write permission (or a classic token with the `repo` scope). Alternatively, enable Pages in the repository settings with GitHub Actions as the build and deployment source; no extra token is needed once Pages is enabled.
+
 Python 3.10 or newer is recommended.
 
 ## Credits
