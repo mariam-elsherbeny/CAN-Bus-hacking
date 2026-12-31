@@ -1,13 +1,11 @@
 # CAN Bus Attack Detector
 
-A streaming intrusion-detection system for identifying suspicious activity in in-vehicle CAN traffic, with a FastAPI inference service and a live web dashboard.
+A streaming intrusion-detection system for identifying suspicious activity in in-vehicle CAN traffic, powered by LightGBM and presented through a live monitoring dashboard.
 
 <p align="center">
-  <a href="https://mariam-elsherbeny.github.io/CAN-Bus-hacking/"><strong>Live Dashboard</strong></a>
-  ·
-  <a href="https://can-bus-hacking-production.up.railway.app/docs">API Documentation</a>
-  ·
-  <a href="https://can-bus-hacking-production.up.railway.app/health">API Health</a>
+  <a href="https://mariam-elsherbeny.github.io/CAN-Bus-hacking/"><strong>Live Demo</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://can-bus-hacking-production.up.railway.app/docs">API Docs</a>
 </p>
 
 <p align="center">
@@ -15,45 +13,57 @@ A streaming intrusion-detection system for identifying suspicious activity in in
   <img src="https://img.shields.io/badge/LightGBM-Model-00A86B" />
   <img src="https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white" />
   <img src="https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black" />
-  <img src="https://img.shields.io/badge/Deployment-Railway%20%2B%20GitHub%20Pages-6C5CE7" />
+  <img src="https://img.shields.io/badge/Railway-API%20Hosting-6C5CE7" />
+  <img src="https://img.shields.io/badge/GitHub%20Pages-Dashboard-222222?logo=github&logoColor=white" />
 </p>
-
-![CAN Bus Attack Detector dashboard](reports/figures/dashboard_attack.png)
 
 ## The problem
 
-Modern vehicles rely on the Controller Area Network (CAN) to let electronic control units communicate. But classic CAN has no built-in message authentication: a device with access to the bus can inject messages that other systems may trust.
+Vehicles use the Controller Area Network (CAN) to exchange messages between electronic control units. Classic CAN does not authenticate messages, so an attacker with access to the bus may inject frames that other systems trust.
 
-This project explores how streaming machine-learning models can spot suspicious traffic patterns. It analyses recorded CAN messages, detects attack activity, and visualizes the results through a live replay dashboard.
+This project detects suspicious CAN traffic as it is streamed through a machine-learning pipeline, then makes detector activity and alerts visible in a live dashboard.
 
-## How it works
+## Live dashboard
+
+The dashboard connects to the deployed FastAPI service. It can replay attack or normal recordings, switch between full-feature and payload-agnostic detectors, and adjust replay speed and duration. Live charts, detector status, the attack timeline, and alert history make the results inspectable.
+
+<p align="center">
+  <a href="https://mariam-elsherbeny.github.io/CAN-Bus-hacking/">
+    <img src="reports/figures/attack.png" alt="CAN Bus dashboard showing attack traffic" width="100%" />
+  </a>
+</p>
+
+| Normal traffic | Attack traffic |
+|---|---|
+| ![Normal traffic dashboard](reports/figures/normal.png) | ![Attack traffic dashboard](reports/figures/attack.png) |
+
+| Replay controls | Dashboard statistics |
+|---|---|
+| ![Replay controls](reports/figures/sidebar.png) | ![Dashboard statistics](reports/figures/stats.png) |
+
+<p align="center">
+  <img src="reports/figures/stats2.png" alt="Additional dashboard monitoring view" width="100%" />
+</p>
+
+## Detection pipeline
 
 ```mermaid
 flowchart LR
-    A[Recorded CAN traffic] --> B[Streaming feature extraction]
-    B --> C[Four LightGBM detectors]
-    C --> D[Alert rule]
-    D --> E[FastAPI service]
-    E --> F[Live web dashboard]
+    A[Recorded CAN messages] --> B[Streaming feature extraction]
+    B --> C[LightGBM detectors]
+    C --> D[K-within-T alert logic]
+    D --> E[FastAPI]
+    E --> F[Web dashboard]
 ```
 
-- **Feature engineering:** 34 temporal, frequency, identity, and payload features, computed using current and past messages.
-- **Detection:** separate LightGBM models for DoS, Fuzzy, Gear spoofing, and RPM spoofing.
-- **Two detector configurations:** full-feature and payload-agnostic models.
-- **Alerting:** groups flagged messages into alert events using a configurable K-within-T rule.
-- **Replay:** streams labelled recordings through the API so detector output can be compared with ground truth.
-
-## Dashboard
-
-The dashboard connects to the deployed API and supports attack or normal-traffic replay, detector selection, playback speed, and recording duration. It displays traffic volume, detector activity, alert status, an attack timeline, and a consolidated alert log.
-
-| Live traffic overview | Detection timeline |
-|---|---|
-| ![Traffic overview](reports/figures/dashboard_attack.png) | ![Attack timeline](reports/figures/dashboard_timeline.png) |
+- **Streaming features:** 34 temporal, frequency, CAN-ID, and payload features derived from current and recent messages.
+- **Attack-specific models:** separate detectors for DoS, Fuzzy, Gear spoofing, and RPM spoofing.
+- **Two configurations:** full-feature and payload-agnostic model sets.
+- **Replay evaluation:** labelled recordings are streamed through the API to compare alerts with ground truth.
 
 ## Results
 
-Evaluation uses chronological train/validation/test blocks from the HCRL Car-Hacking dataset.
+Evaluation uses chronological train, validation, and test splits from the HCRL Car-Hacking dataset.
 
 | Attack | Full-model F1 | Payload-agnostic F1 | Test episodes alerted |
 |---|---:|---:|---:|
@@ -62,21 +72,20 @@ Evaluation uses chronological train/validation/test blocks from the HCRL Car-Hac
 | Gear spoofing | 1.000 | 0.973 | 100% |
 | RPM spoofing | 1.000 | 0.976 | 100% |
 
-The high full-model scores need context: the recorded Gear and RPM attacks use fixed spoofed payload values, which are strong shortcuts for a classifier. Removing payload features still caught every test attack episode, but increased message-level false positives during Gear and RPM attack windows because timing-only features cannot distinguish the legitimate ECU messages from injected messages sharing the same ID.
+**Important context:** the recorded Gear and RPM attacks use fixed spoofed payload values, which are strong signals for the full models. Payload-agnostic models still alerted on every test attack episode, but produced more message-level false positives during Gear and RPM attack windows. These are results on this dataset, not a guarantee of performance on other vehicles or real-world attacks.
 
-The streaming feature extractor also matched the batch feature outputs on a 200,000-message equivalence check. These are dataset results, not evidence of performance on every vehicle or real-world attack.
+The streaming feature extractor also matched batch feature outputs in a 200,000-message equivalence check.
 
 ## Tech stack
 
-- **ML:** Python, LightGBM, scikit-learn, NumPy, pandas
-- **Streaming API:** FastAPI, Uvicorn
-- **Dashboard:** HTML, CSS, JavaScript, Chart.js
-- **Data:** HCRL Car-Hacking dataset, Parquet
+- **ML & data:** Python, LightGBM, scikit-learn, NumPy, pandas, Parquet
+- **Backend:** FastAPI, Uvicorn
+- **Frontend:** HTML, CSS, JavaScript, Chart.js
 - **Deployment:** Railway (API), GitHub Pages (dashboard)
 
 ## Run locally
 
-Install dependencies and start the API:
+Create an environment, install dependencies, and start the API:
 
 ```bash
 python -m venv .venv
@@ -86,26 +95,24 @@ pip install -r requirements.txt
 uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-Open `dashboard/index.html` to use the dashboard. To point it at the local API, set `API_BASE` in `dashboard/app.js` to `http://127.0.0.1:8000`.
+Open `dashboard/index.html` in a browser. For local use, set `API_BASE` in `dashboard/app.js` to `http://127.0.0.1:8000`.
 
-The replay endpoints require the processed recordings and feature metadata on the API host. Rebuilding the models also requires the HCRL dataset; see the project scripts for the data preparation and training pipeline.
+Replay requires the processed recordings and feature metadata to be available to the API. Rebuilding the models also requires the HCRL dataset.
 
 ## Limitations
 
-- The project uses recorded traffic replay, not a physical vehicle or live CAN interface.
-- The dataset covers one vehicle and a limited set of attack scenarios.
-- The models are attack-specific and do not reliably generalize across attack types.
-- Fixed spoofed payloads make the full Gear/RPM results easier than a stealthier attack with changing values.
-- False-alert evaluation uses a limited amount of attack-free test traffic.
-- The public API currently has no authentication; it is a demonstration deployment, not a production-secure service.
+- Uses recorded traffic replay; it is not connected to a physical vehicle or live CAN interface.
+- The dataset represents one vehicle and a limited set of attack scenarios.
+- Models are attack-specific and are not designed to generalize across unseen attack types.
+- Fixed spoofed payloads make the full Gear/RPM classification task easier than detecting stealthier, changing payloads.
+- False-alert evaluation is based on a limited amount of attack-free test traffic.
+- The public demo API has no authentication and is not intended for production vehicle security.
 
 ## Dataset
 
 Hacking and Countermeasure Research Lab (HCRL), Korea University: [Car-Hacking Dataset](https://sites.google.com/hksecurity.net/hcrl/Datasets/car-hacking-dataset).
 
-Please cite the dataset paper when using the dataset:
-
-> H. M. Song, J. Woo, H. K. Kim, “In-vehicle network intrusion detection using deep convolutional neural network,” *Vehicular Communications*, vol. 21, 2020.
+Dataset paper: H. M. Song, J. Woo, H. K. Kim, “In-vehicle network intrusion detection using deep convolutional neural network,” *Vehicular Communications*, vol. 21, 2020.
 
 ## Author
 
