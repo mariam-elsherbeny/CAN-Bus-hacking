@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id);let source="attack",detector="full",base=localStorage.getItem("canApiUrl")||"",chart;
+const $=id=>document.getElementById(id);let source="attack",detector="full",base=localStorage.getItem("canApiUrl")||"https://can-bus-hacking-production.up.railway.app",chart;
 $("apiUrl").value=base;
 function url(){return ($("apiUrl").value||base).trim().replace(/\/$/,"")}
 async function api(path,opts={}){if(!url())throw Error("Enter your FastAPI service URL first.");let r=await fetch(url()+path,{...opts,headers:{"Content-Type":"application/json"}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||("HTTP "+r.status));return d}
